@@ -32,7 +32,13 @@ public final class OneClickBackupTest {
   @Test
   public void explicitExternalWorkspacesAreNeverAutomaticallyAddedOrScanned() throws Exception {
     File root = temporary.newFolder("rootfs"), pub = temporary.newFolder("public");
-    for (String path : List.of("/sdcard/project", "/storage/emulated/0/private", "/mnt/media/work"))
+    for (String path :
+        List.of(
+            "/sdcard/project",
+            "/storage/emulated/0/private",
+            "/mnt/media/work",
+            "/storage/emulated/0/Projetos",
+            "/sdcard/Projetos"))
       assertTrue(OneClickBackup.selection(fs, root, pub, path).guestProjects.isEmpty());
     assertEquals(0, pub.list().length);
   }

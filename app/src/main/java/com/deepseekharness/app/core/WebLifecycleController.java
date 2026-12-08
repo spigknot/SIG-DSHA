@@ -850,7 +850,12 @@ final class WebLifecycleController {
 
   private String runCoreCommand(String profile, int listenPort, long generation) {
     return com.deepseekharness.app.util.WebLaunchCommand.build(
-        config.isConfirmShell(), config.getUiLanguage(), profile, listenPort, generation);
+        config.isConfirmShell(),
+        config.getUiLanguage(),
+        profile,
+        listenPort,
+        generation,
+        config.getWorkdir());
   }
 
   /**
@@ -1007,6 +1012,18 @@ final class WebLifecycleController {
     if (com.deepseekharness.app.core.MaintenanceCoordinator.pending(owner)) {
       if (onStatus != null)
         onStatus.accept(com.deepseekharness.app.util.UiText.text("上次环境维护未完成，请先到安装与修复页恢复中断维护"));
+      return StartAdmission.REJECTED;
+    }
+    // Workdir compartilhado sem grant: mediação explícita no caminho normal e no boot/watchdog
+    // (ambos passam por este funil). Sem fallback silencioso para o privado.
+    String configuredWorkdir = config.getWorkdir();
+    if (com.deepseekharness.app.util.SigSharedWorkdir.needsPermission(
+        configuredWorkdir, com.deepseekharness.app.StorageAccess.granted(ctx))) {
+      if (onStatus != null)
+        onStatus.accept(
+            com.deepseekharness.app.util.UiText.choose(
+                "工作目录在共享存储，但未获得文件访问授权：请先在“设备授权”页允许文件访问，再启动 Web。未使用私有目录替代，也未触碰共享文件。",
+                "The workspace is on shared storage but file access is not granted. Allow file access on the device grants page first, then start Web. No private directory was substituted and no shared files were touched."));
       return StartAdmission.REJECTED;
     }
     boolean stopSentinelPresent = hasStopSentinel();
@@ -1193,6 +1210,12 @@ final class WebLifecycleController {
         launchEnvironment.putAll(run.registration.launchEnvironment());
         launchEnvironment.put("DSHA_WEB_GENERATION", Long.toString(generation));
       }
+      // Gate do host para o snippet guest: só marca 1 quando o compartilhado foi admitido com
+      // grant (bind presente). Sem isso o guest aborta em vez de usar skeleton ou outro lugar.
+      String launchWorkdir = config.getWorkdir();
+      if (com.deepseekharness.app.util.SigSharedWorkdir.isShared(launchWorkdir)
+          && com.deepseekharness.app.StorageAccess.granted(ctx))
+        launchEnvironment.put("DSHA_SHARED_WORKDIR", "1");
       Process p =
           boot.execRootfs(
               runCoreCommand(startupProfile, ports.listen, generation), launchEnvironment);
