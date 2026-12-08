@@ -1,4 +1,10 @@
-# DSHA
+# SIG Harness Lab · Android
+
+Fork experimental do [DSHA](https://github.com/DSH-APP/DSHA) para rodar o DeepSeek Harness no Android e acessar outros servidores. Consulte o [design do SIG e roteiro de validação](docs/sig-harness.md). **As releases, assinaturas, evidências históricas e links de download na documentação abaixo pertencem ao upstream; não são builds deste fork.** Não instale o upstream esperando estas alterações.
+
+---
+
+# DSHA (upstream)
 
 <p align="center">
   <b>DeepSeek Harness launcher for Android</b><br>

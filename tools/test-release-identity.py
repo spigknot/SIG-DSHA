@@ -103,7 +103,7 @@ class GradleContract(unittest.TestCase):
         self.assertIn("applicationId releaseIdentity.packageName", self.gradle)
         self.assertIn("applicationIdSuffix releaseIdentity.testSuffix", self.gradle)
         self.assertIn("applicationIdSuffix releaseIdentity.devSuffix", self.gradle)
-        self.assertIn("applicationIdSuffix '.debug'", self.gradle)
+        self.assertIn("applicationIdSuffix '.sig.debug'", self.gradle)
         self.assertIn("testVariantLabel ? releaseIdentity.appName + ' ' + testVariantLabel : releaseIdentity.appName", self.gradle)
         self.assertIn("versionNameSuffix '-SunsetDev'", self.gradle)
         self.assertIn("versionNameSuffix '-SunsetDebug'", self.gradle)

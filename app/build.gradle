@@ -152,10 +152,12 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix '.sig'
+            resValue 'string', 'app_name', 'SIG Harness Lab'
             debuggable true
             if (debugPackage) {
                 // 可调试的共存包：包名 .debug；CI 用测试证书签名，产物仅用于开发环境。
-                applicationIdSuffix '.debug'
+                applicationIdSuffix '.sig.debug'
                 versionNameSuffix '-SunsetDebug'
                 // 统一先出 unsigned APK，再由 CI 用测试证书签名，避免 runner 一次性 debug 证书。
                 if (unsignedPackage) signingConfig null
@@ -219,6 +221,11 @@ android {
         debug.assets.srcDir(rootProject.file("tools/fixtures/web-state"))
         androidTest.assets.srcDir(rootProject.file("tools/fixtures/web-state"))
     }
+}
+
+// SIG 实验分支不生成上游正式包，正式签名需另行设计。
+androidComponents {
+    beforeVariants(selector().withBuildType('release')) { variant -> variant.enable = false }
 }
 
 def verifyPublishCertificate = tasks.register("verifyPublishCertificate") {
@@ -461,7 +468,7 @@ def verifyBackupDependencies = tasks.register("verifyBackupDependencies") {
             }
             hash.digest().encodeHex().toString()
         }
-        ["standardReleaseRuntimeClasspath"].each { name ->
+        ["standardDebugRuntimeClasspath"].each { name ->
             def resolved = configurations.getByName(name).resolvedConfiguration.resolvedArtifacts
             lock.dependencies.each { expected ->
                 def selected = resolved.findAll { it.moduleVersion.id.group == expected.group && it.name == expected.name }
