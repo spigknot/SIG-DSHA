@@ -133,6 +133,7 @@ public final class WorkspaceFilesActivity extends AppCompatActivity {
   private Button previousPage, nextPage;
   private LinearLayout pagination;
   private String workspaceId;
+  private String sharedMediation;
 
   /** Shared native entry; no extras or elevated permissions are required. */
   public static Intent intent(Context context) {
@@ -163,10 +164,20 @@ public final class WorkspaceFilesActivity extends AppCompatActivity {
   protected void onCreate(Bundle saved) {
     super.onCreate(saved);
     model = new ViewModelProvider(this).get(Model.class);
-    try {
-      workspaceId = WorkspaceDocumentIds.forGuestDirectory(new ConfigStore(this).getWorkdir());
-    } catch (IOException invalid) {
-      workspaceId = "linux/ubuntu/root";
+    String configuredWorkdir = new ConfigStore(this).getWorkdir();
+    if (com.deepseekharness.app.util.SigSharedWorkdir.isShared(configuredWorkdir)) {
+      // Compartilhado: DocumentsProvider só serve o privado; nunca usar o skeleton
+      // linux/ubuntu/storage/... por acidente e nunca fingir que o privado é o compartilhado.
+      workspaceId = "root";
+      sharedMediation = com.deepseekharness.app.util.SigSharedWorkdir.canonicalize(configuredWorkdir);
+    } else {
+      try {
+        workspaceId = WorkspaceDocumentIds.forGuestDirectory(configuredWorkdir);
+      } catch (IOException invalid) {
+        // Sem substituição silenciosa: ancora na raiz com aviso explícito (status abaixo).
+        workspaceId = "root";
+        sharedMediation = null;
+      }
     }
     if (model.directory == null) {
       String restored = saved == null ? null : saved.getString(SAVED_DIRECTORY);
@@ -212,6 +223,25 @@ public final class WorkspaceFilesActivity extends AppCompatActivity {
     status.setTextIsSelectable(true);
     status.setMaxLines(5);
     body.addView(status);
+    if (sharedMediation != null) {
+      boolean granted = com.deepseekharness.app.StorageAccess.granted(this);
+      status.setText(
+          granted
+              ? UiText.choose(
+                  "工作目录在共享存储（"
+                      + sharedMediation
+                      + "）。此页只列出私有 DSHA；共享文件请用系统文件管理器打开，未触碰或删除共享内容。",
+                  "Workspace is on shared storage ("
+                      + sharedMediation
+                      + "). This page lists only private DSHA; open shared files in the system file manager. No shared content was touched.")
+              : UiText.choose(
+                  "未获得文件访问授权：工作目录共享（"
+                      + sharedMediation
+                      + "）暂不可列出。请先在“设备授权”页允许文件访问；未用私有目录替代，也未删除任何文件。",
+                  "File access is not granted, so the shared workspace ("
+                      + sharedMediation
+                      + ") cannot be listed. Allow file access on the device grants page first; no private directory was substituted and no files were deleted."));
+    }
     cancel =
         button(
             UiText.choose("取消导出", "Cancel export"),

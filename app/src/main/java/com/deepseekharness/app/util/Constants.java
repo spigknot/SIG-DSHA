@@ -121,6 +121,6 @@ public final class Constants {
   /** 历史自动备份键，仅供升级时移除。 */
   public static final String KEY_AUTO_BACKUP = "auto_backup_launches";
 
-  /** 默认工作目录（容器内路径）。 */
-  public static final String DEFAULT_WORKDIR = "/root/deepseek-harness";
+  /** 默认工作目录（guest 路径；SIG 共享根，与 SIG-Harness 同串）。 */
+  public static final String DEFAULT_WORKDIR = "/storage/emulated/0/Projetos";
 }
