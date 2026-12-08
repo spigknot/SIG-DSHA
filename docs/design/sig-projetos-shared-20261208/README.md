@@ -49,6 +49,17 @@ Fora disso: sem travessia de `/sdcard`, sem criação/deleção de pasta compart
 - Não rodar Gradle aqui (líder faz build). Evidência: commit SHA + lista de testes; build/lint/testes pelo líder.
 - Riscos conhecidos: `resetConfig` com default compartilhado usa privado para `.env` (declarado); `WorkspaceFilesActivity` com compartilhado sem permissão mostra mediação em vez de conteúdo; DocumentsProvider continua só privado (compartilhado via gerenciador do sistema, sem skeleton).
 
-## 6. Fora de escopo (não fazer)
+## 6. Revisão do líder 985758 (P0/P1) — implementado neste worktree, sem integrar
 
-- Boot/watchdog, portas 3080/3090, Controle, aparelho, varredura de `/sdcard`, criação/deleção de `/storage/.../Projetos`, migração automática de workdir existente.
+- **P0 (inicialização REAL, não só UI):** `getWorkdir` no core só alimentava backups/reset. Agora propaga até o cwd do processo/sessão no shell que chama o DSH:
+  - `WebLaunchCommand.build(..., workdir)` (novo overload; o 5-arg legado mantém `cd '/root'`): compartilhado canônico emite gate de env do host + verificação do pai + `mkdir -m 0700` SÓ de Projetos (sem `-p`) + `cd ... || exit 78` fatal; demais paths só `cd ... || exit 78` fatal, sem mkdir elsewhere. Marcadores pid/sentinel intactos (`WebProcSel.managedWebShell` preservado).
+  - `WebLifecycleController.requestStart` (funil único do caminho normal E do boot/watchdog/START_STICKY): compartilhado sem grant → `REJECTED` com mediação explícita (página Device grants), sem fallback silencioso.
+  - `launchEnvironment` marca `DSHA_SHARED_WORKDIR=1` só quando compartilhado foi admitido com grant (bind presente); sem isso o guest aborta (exit 78) em vez de usar skeleton ou outro lugar.
+  - Evidência de adoção por novos chats (sem aparelho): SIG-Harness `sig-bridge.mjs` usa `cwd: webCwd` no spawn (= cwd do processo DSH define o workspace de novas sessões); DSHA espelha via `cd <workdir>` antes do `exec node` — mesmo mecanismo. Selftest trava `cmdCdFatal` + `procSelLooksLikeWeb` (cd precede o exec, sem fallback para /root).
+- **P1 (resolve preserva destino, flag morta removida):** `resolve(stored, granted)` (2-arg) — `/sdcard/...` remapeia preservando sufixo; qualquer compartilhado explícito é preservado (nunca colapsado para Projetos); `hasExplicitChoice` removido.
+- **Backup scope/publicData:** `OneClickBackup.selection` rejeita `^/(?:sdcard|storage|mnt)` (vazio, sem varrer) — teste estendido com os casos Projetos; `MaintenanceDataSnapshot` pula `EXTERNAL={sdcard,storage,...}`; `publicData=Documents/dshdata` é mapeamento separado e inalterado. Compartilhado NÃO entra em backup one-click (documentado); nenhum outro diretório é exportado no lugar.
+- **Execução sem Gradle (sem paralelo com o build do líder):** `E:/SIG-DSHA/integracao-01/projetos/ProjetosSelfTest.java` compila só fontes puras via `javac` e executa 38 checks contra o código de produção (`SigSharedWorkdir`, `WebLaunchCommand`, `WebProcSel`): `ran=38 failed=0 SELFTEST_GREEN` (`selftest-output.log`). JUnit (`SigSharedWorkdirTest`, `WebLaunchCommandTest`, `OneClickBackupTest`) fica para o Gradle do líder — ainda NÃO integrar.
+
+## 7. Fora de escopo (não fazer)
+
+- Portas 3080/3090, Controle, aparelho (sem probe), varredura de `/sdcard`, deleção em `/storage/...`, migração automática de workdir existente.

@@ -20,6 +20,38 @@ public class WebLaunchCommandTest {
   }
 
   @Test
+  public void sharedCanonicalCreatesOnlyProjetosWithFatalCd() {
+    String result = WebLaunchCommand.build(false, "zh", "web", 0, 42, "/storage/emulated/0/Projetos");
+    assertTrue(result.contains("[ \"${DSHA_SHARED_WORKDIR-}\" = 1 ] || exit 78; "));
+    assertTrue(result.contains("[ -d /storage/emulated/0 ] || exit 78; "));
+    assertTrue(
+        result.contains(
+            "[ -d '/storage/emulated/0/Projetos' ] || mkdir -m 0700 '/storage/emulated/0/Projetos' || exit 78; "));
+    assertTrue(result.contains("cd '/storage/emulated/0/Projetos' || exit 78"));
+    // Sem -p (não cria pais), sem fallback para /root.
+    assertFalse(result.contains("mkdir -p"));
+    assertFalse(result.contains("cd /root"));
+    assertFalse(result.contains("cd '/root' &&"));
+    assertTrue(result.contains("echo $$ > " + WebProcSel.PID_WEB));
+    assertTrue(result.contains("[ ! -e " + WebProcSel.STOP_SENTINEL + " ] || exit 0;"));
+  }
+
+  @Test
+  public void privateWorkdirHasFatalCdAndNoMkdirElsewhere() {
+    String result = WebLaunchCommand.build(false, "zh", "web", 0, 42, "/root/meu");
+    assertTrue(result.contains("cd '/root/meu' || exit 78"));
+    assertFalse(result.contains("mkdir"));
+    assertFalse(result.contains("DSHA_SHARED_WORKDIR"));
+  }
+
+  @Test
+  public void legacyFiveArgKeepsPrivateRootFatal() {
+    String result = WebLaunchCommand.build(false, "zh", "web", 0, 42);
+    assertTrue(result.contains("cd '/root' || exit 78"));
+    assertFalse(result.contains("mkdir"));
+  }
+
+  @Test
   public void profileAndSettingsRemainQuoted() {
     String result = WebLaunchCommand.build(true, "en", "recovery'; echo injected", 3080, 1);
     assertTrue(result.contains("export DSH_CONFIRM=1"));

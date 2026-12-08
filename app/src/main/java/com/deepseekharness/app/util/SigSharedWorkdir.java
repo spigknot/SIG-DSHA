@@ -6,6 +6,7 @@ package com.deepseekharness.app.util;
  * <p>Puro (zero import Android) para ter unit test obrigatório. Nunca cria, move ou apaga
  * arquivos; só classifica strings. Substituição silenciosa por workspace privado é proibida:
  * compartilhado sem permissão retorna {@code NEED_PERMISSION}, nunca um caminho privado.
+ * Destinos compartilhados explícitos são sempre preservados (nunca colapsados para Projetos).
  */
 public final class SigSharedWorkdir {
   private SigSharedWorkdir() {}
@@ -35,15 +36,17 @@ public final class SigSharedWorkdir {
     }
   }
 
-  /** Blank/null vira default canônico; alias vira canônico; resto preservado (só tira `/` final). */
+  /**
+   * Blank/null vira default canônico; {@code /sdcard/...} remapeia para
+   * {@code /storage/emulated/0/...} preservando o sufixo; resto preservado (só tira `/` final).
+   */
   public static String canonicalize(String value) {
     if (value == null || value.trim().isEmpty()) return SHARED_CANONICAL;
     String trimmed = value.trim();
-    if (trimmed.equals("/sdcard/Projetos") || trimmed.equals("/sdcard/Projetos/"))
-      return SHARED_CANONICAL;
+    if (trimmed.equals("/sdcard")) return "/storage/emulated/0";
+    if (trimmed.startsWith("/sdcard/")) trimmed = "/storage/emulated/0/" + trimmed.substring("/sdcard/".length());
     while (trimmed.endsWith("/") && trimmed.length() > 1)
       trimmed = trimmed.substring(0, trimmed.length() - 1);
-    if (trimmed.equals("/sdcard/Projetos")) return SHARED_CANONICAL;
     return trimmed;
   }
 
@@ -54,12 +57,11 @@ public final class SigSharedWorkdir {
     if (trimmed.isEmpty()) return false;
     String canon = canonicalize(trimmed);
     return canon.equals(SHARED_CANONICAL)
-        || canon.equals(SHARED_CANONICAL + "/")
         || canon.startsWith(SHARED_CANONICAL + "/")
-        || canon.equals("/sdcard")
-        || canon.startsWith("/sdcard/")
         || canon.equals("/storage/emulated/0")
-        || canon.startsWith("/storage/emulated/0/");
+        || canon.startsWith("/storage/emulated/0/")
+        || canon.equals("/sdcard")
+        || canon.startsWith("/sdcard/");
   }
 
   /** Só compartilhado exige grant; privado/custom nunca. Puro: grant vem do chamador. */
@@ -70,18 +72,19 @@ public final class SigSharedWorkdir {
   }
 
   /**
-   * Resolve sem fallback silencioso. Compartilhado sem permissão = NEED_PERMISSION com o próprio
-   * caminho compartilhado (para mediação explícita); nunca retorna privado no lugar.
+   * Resolve sem fallback silencioso e sem colapsar destinos. Compartilhado sem permissão =
+   * NEED_PERMISSION com o próprio caminho compartilhado preservado (para mediação explícita);
+   * nunca retorna privado no lugar.
    */
-  public static Resolved resolve(String stored, boolean hasExplicitChoice, boolean granted) {
+  public static Resolved resolve(String stored, boolean granted) {
     if (stored == null || stored.trim().isEmpty()) {
       if (granted) return new Resolved(Decision.USE_SHARED, SHARED_CANONICAL);
       return new Resolved(Decision.NEED_PERMISSION, SHARED_CANONICAL);
     }
     String canon = canonicalize(stored);
     if (isShared(canon)) {
-      if (granted) return new Resolved(Decision.USE_SHARED, SHARED_CANONICAL);
-      return new Resolved(Decision.NEED_PERMISSION, SHARED_CANONICAL);
+      if (granted) return new Resolved(Decision.USE_SHARED, canon);
+      return new Resolved(Decision.NEED_PERMISSION, canon);
     }
     return new Resolved(Decision.KEEP_EXISTING, canon);
   }

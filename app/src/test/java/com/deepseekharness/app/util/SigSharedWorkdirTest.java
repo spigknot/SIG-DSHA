@@ -5,7 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
-/** SIG compartilhado: default, canonical, permissão fail-closed, sem substituição silenciosa. */
+/** SIG compartilhado: default, canonical, permissão fail-closed, destino preservado. */
 public class SigSharedWorkdirTest {
   @Test
   public void defaultWorkdirIsSigSharedRoot() {
@@ -19,6 +19,10 @@ public class SigSharedWorkdirTest {
         "/storage/emulated/0/Projetos", SigSharedWorkdir.canonicalize("/sdcard/Projetos"));
     assertEquals(
         "/storage/emulated/0/Projetos", SigSharedWorkdir.canonicalize("/storage/emulated/0/Projetos/"));
+    assertEquals(
+        "/storage/emulated/0/Projetos/sub", SigSharedWorkdir.canonicalize("/sdcard/Projetos/sub"));
+    assertEquals(
+        "/storage/emulated/0/qualquer", SigSharedWorkdir.canonicalize("/sdcard/qualquer"));
     assertEquals("/storage/emulated/0/Projetos", SigSharedWorkdir.canonicalize(null));
     assertEquals("/storage/emulated/0/Projetos", SigSharedWorkdir.canonicalize("   "));
     assertEquals("/root/meu", SigSharedWorkdir.canonicalize("/root/meu"));
@@ -42,28 +46,42 @@ public class SigSharedWorkdirTest {
   public void existingChoicesPreserved() {
     assertEquals(
         SigSharedWorkdir.Decision.KEEP_EXISTING,
-        SigSharedWorkdir.resolve("/root/deepseek-harness", true, true).decision);
+        SigSharedWorkdir.resolve("/root/deepseek-harness", true).decision);
     assertEquals(
-        "/root/deepseek-harness",
-        SigSharedWorkdir.resolve("/root/deepseek-harness", true, true).workdir);
+        "/root/deepseek-harness", SigSharedWorkdir.resolve("/root/deepseek-harness", true).workdir);
     assertEquals(
         SigSharedWorkdir.Decision.KEEP_EXISTING,
-        SigSharedWorkdir.resolve("/root/custom", true, false).decision);
+        SigSharedWorkdir.resolve("/root/custom", false).decision);
     assertEquals(
-        "/storage/emulated/0/Projetos",
-        SigSharedWorkdir.resolve(null, true, true).workdir);
+        "/storage/emulated/0/Projetos", SigSharedWorkdir.resolve(null, true).workdir);
+  }
+
+  @Test
+  public void sharedDestinationIsPreservedNeverCollapsedToDefault() {
+    var sub = SigSharedWorkdir.resolve("/storage/emulated/0/Projetos/sub", true);
+    assertEquals(SigSharedWorkdir.Decision.USE_SHARED, sub.decision);
+    assertEquals("/storage/emulated/0/Projetos/sub", sub.workdir);
+    var alias = SigSharedWorkdir.resolve("/sdcard/Projetos/sub", true);
+    assertEquals("/storage/emulated/0/Projetos/sub", alias.workdir);
+    // Qualquer outro compartilhado preserva o destino explícito, nunca vira Projetos.
+    var other = SigSharedWorkdir.resolve("/storage/emulated/0/outro", true);
+    assertEquals(SigSharedWorkdir.Decision.USE_SHARED, other.decision);
+    assertEquals("/storage/emulated/0/outro", other.workdir);
+    var sdcard = SigSharedWorkdir.resolve("/sdcard/qualquer", true);
+    assertEquals("/storage/emulated/0/qualquer", sdcard.workdir);
   }
 
   @Test
   public void noSilentPrivateSubstitutionOrDelete() {
-    var sharedDenied =
-        SigSharedWorkdir.resolve("/storage/emulated/0/Projetos", true, false);
+    var sharedDenied = SigSharedWorkdir.resolve("/storage/emulated/0/Projetos", false);
     assertEquals(SigSharedWorkdir.Decision.NEED_PERMISSION, sharedDenied.decision);
     // Nunca cai para privado em silêncio quando a entrada era compartilhada.
     assertEquals("/storage/emulated/0/Projetos", sharedDenied.workdir);
     assertFalse(sharedDenied.workdir.startsWith("/root/"));
-    var sharedGranted =
-        SigSharedWorkdir.resolve("/storage/emulated/0/Projetos", true, true);
+    var deniedSub = SigSharedWorkdir.resolve("/sdcard/Projetos/sub", false);
+    assertEquals(SigSharedWorkdir.Decision.NEED_PERMISSION, deniedSub.decision);
+    assertEquals("/storage/emulated/0/Projetos/sub", deniedSub.workdir);
+    var sharedGranted = SigSharedWorkdir.resolve("/storage/emulated/0/Projetos", true);
     assertEquals(SigSharedWorkdir.Decision.USE_SHARED, sharedGranted.decision);
     assertEquals("/storage/emulated/0/Projetos", sharedGranted.workdir);
     // Reset de ambiente nunca vai para compartilhado (segredos ficam no privado).
