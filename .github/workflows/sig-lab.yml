@@ -1,0 +1,50 @@
+name: SIG Harness Lab (debug, sem release)
+on:
+  workflow_dispatch:
+  push:
+    branches: [sig/integracao]
+permissions:
+  contents: read
+concurrency:
+  group: sig-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  debug:
+    if: github.repository == 'spigknot/SIG-DSHA'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+      - uses: ./.github/actions/android-sdk
+      - name: Restore pinned offline inputs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci-assets.py --url "$(jq -er .url ci/sunset-inputs.lock.json)" --sha256 "$(jq -er .sha256 ci/sunset-inputs.lock.json)"
+      - name: Prepare current managed runtime
+        run: |
+          set -euo pipefail
+          python3 tools/prepare-dsh-runtime.py --cache "$RUNNER_TEMP/npm-cache"
+          python3 tools/prepare-backup-assets.py --write
+          python3 tools/prepare-runtime-descriptor.py --write
+          python3 tools/verify-runtime-descriptor-source.py
+      - name: Verify fork and assemble development package
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s tools/sig
+          bash gradlew :app:assembleStandardDebug --max-workers=2 --no-daemon
+          mkdir -p "$RUNNER_TEMP/sig-apk"
+          cp app/build/outputs/apk/standard/debug/*.apk "$RUNNER_TEMP/sig-apk/SIG-Harness-Lab.apk"
+          python3 tools/sig/check-debug-apk.py "$RUNNER_TEMP/sig-apk/SIG-Harness-Lab.apk" "$ANDROID_HOME/build-tools/36.0.0"
+          (cd "$RUNNER_TEMP/sig-apk" && sha256sum SIG-Harness-Lab.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sig-harness-lab-debug
+          path: ${{ runner.temp }}/sig-apk/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
